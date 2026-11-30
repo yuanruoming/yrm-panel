@@ -401,6 +401,26 @@ public sealed class FilesModel : PageModel
             throw new IOException("Stop sharing this folder before deleting it.");
     }
 
+    // New Folder inside the Copy/Move destination picker: creates the folder and answers in JSON, so no
+    // page notice is left behind. Volume roots that need administrator rights keep using the New Folder dialog.
+    public IActionResult OnPostMakeFolder(string? parent, string? name)
+    {
+        var relative = (parent ?? string.Empty).Trim('/');
+        if (relative.Length == 0 || string.IsNullOrWhiteSpace(name) ||
+            !_files.IsManaged(FileManagerService.Absolute(relative)))
+            return BadRequest(new { error = "This location is read-only." });
+        try
+        {
+            _files.CreateFolder("system", relative, name);
+            return new JsonResult(new { path = relative + "/" + name });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or ArgumentException or NotSupportedException)
+        {
+            return BadRequest(new { error = FileManagerService.SafeError(ex) });
+        }
+    }
+
     public async Task<IActionResult> OnPostCreateAsync(
         string parent, string name, string? adminPassword, string? returnTo)
     {

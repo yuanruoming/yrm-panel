@@ -326,10 +326,10 @@
     <div class="form-stack" id="yrm-b121-action-input-row"><label id="file-action-label">New name</label><input id="file-action-value" name="newName" required maxlength="255"/></div>
     <div id="yrm-b12-action-picker" class="yrm-b12-action-picker" hidden>
 
-      <div id="yrm-b12-action-tree" class="explorer-tree yrm-b12-action-tree" aria-label="Choose destination folder"></div>
+      <div id="yrm-b12-action-tree" class="explorer-tree yrm-create-location-tree yrm-b12-action-tree" role="tree" aria-label="Choose destination folder"></div>
       <p class="muted" id="yrm-b12-action-rights" aria-live="polite"></p>
     </div>
-    <div class="panel-modal-actions"><button type="button" class="button button-secondary" data-close-dialog="file-action-dialog">Cancel</button><button type="submit" class="button button-primary">Save</button></div>
+    <div class="panel-modal-actions"><button type="button" class="button button-secondary yrm-b12-new-folder" id="yrm-b12-action-new-folder" hidden>New Folder</button><button type="button" class="button button-secondary" data-close-dialog="file-action-dialog">Cancel</button><button type="submit" class="button button-primary">Save</button></div>
   </form>
 </dialog>
 <dialog id="share-folder-dialog" class="panel-modal fm-small-dialog" aria-labelledby="share-folder-title">

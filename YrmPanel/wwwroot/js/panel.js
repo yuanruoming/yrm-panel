@@ -678,181 +678,91 @@
   if (page)appPinObserver.observe(page,{childList:true,subtree:false});
 
   // App dialogs and file dialogs are delegated because Razor content is loaded via Fetch.
-  // New Folder uses a real lazy directory tree. Navigation never changes the
-  // current Files view; the selected parent alone determines the destination.
-  let folderLocationRequest = 0;
-  const folderPathKey = path => String(path || '').replace(/^\/+|\/+$/g, '');
-  const folderTreeData = async path => {
-    const response = await fetch(`/Files?handler=Tree&path=${encodeURIComponent(folderPathKey(path))}`,
-      {credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
-    if (!response.ok || response.redirected) throw new Error('Cannot read this location.');
-    const data = await response.json();
-    if (!Array.isArray(data?.folders) || typeof data.path !== 'string')
-      throw new Error('Invalid directory listing.');
-    return data;
-  };
-  function createFolderTreeNode(label, path) {
-    const node = document.createElement('div');
-    node.className = 'yrm-create-tree-node';
-    node.dataset.folderPath = folderPathKey(path);
-    node.setAttribute('role','treeitem');
-    const row = document.createElement('div');row.className='yrm-create-tree-row';
-    const toggle = document.createElement('button');
-    toggle.type='button';toggle.className='yrm-create-tree-toggle';
-    toggle.setAttribute('aria-label',`Expand ${label}`);toggle.setAttribute('aria-expanded','false');
-    const chevron=document.createElementNS('http://www.w3.org/2000/svg','svg');chevron.classList.add('ui-icon');
-    const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-chevron');
-    chevron.append(use);toggle.append(chevron);
-    const select=document.createElement('button');select.type='button';
-    select.className='yrm-create-tree-select';select.dataset.folderTreeSelect='';
-    select.setAttribute('aria-current','false');
-    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.classList.add('ui-icon');
-    const iconUse=document.createElementNS('http://www.w3.org/2000/svg','use');
-    iconUse.setAttribute('href','#i-folder');icon.append(iconUse);
-    const text=document.createElement('span');text.textContent=label;
-    select.append(icon,text);row.append(toggle,select);
-    const children=document.createElement('div');children.className='yrm-create-tree-children';
-    children.setAttribute('role','group');children.hidden=true;
-    node.append(row,children);
-    select.addEventListener('click',()=>void listFolders(node.dataset.folderPath));
-    toggle.addEventListener('click',()=>void expandFolderTreeNode(node,toggle.getAttribute('aria-expanded')!=='true'));
-    return node;
-  }
-  async function expandFolderTreeNode(node, expanded) {
-    const toggle=node.querySelector(':scope > .yrm-create-tree-row > .yrm-create-tree-toggle');
-    const children=node.querySelector(':scope > .yrm-create-tree-children');
-    if (!toggle || !children) return;
-    toggle.setAttribute('aria-expanded',String(expanded));
-    if (!expanded) {children.hidden=true;return;}
-    if (children.dataset.loaded==='1') {children.hidden=!children.children.length;return;}
-    if (children.dataset.loading==='1') {
-      // Revealing a path and manually expanding it can overlap. Share the
-      // same request rather than drawing a partial tree or losing selection.
-      if (node.folderLoadPromise) await node.folderLoadPromise;
-      children.hidden=!children.children.length || toggle.getAttribute('aria-expanded')!=='true';
+  // Choosing a place (New Folder, Copy/Move destination) uses one folder tree (folder-tree.js).
+  // Choosing never changes the Files view; the selected folder alone is the destination.
+  const placeRoots = () => Array.from(document.querySelectorAll('#yrm-folder-volume option'),
+    option => ({label: option.textContent.trim(), path: option.value}));
+  const antiforgeryToken = () =>
+    document.querySelector('#file-action-form input[name="__RequestVerificationToken"]')?.value || '';
+  let newFolderTree = null;
+  let actionTree = null;
+
+  // ---- New Folder dialog
+  function updateNewFolderDialog(data, error) {
+    const dialog=document.querySelector('#new-folder-dialog');
+    if (!dialog) return;
+    const submit=dialog.querySelector('button[type="submit"]');
+    const rights=dialog.querySelector('#new-folder-rights');
+    if (error || !data) {
+      if (rights) rights.textContent=error?.message || 'Cannot read this folder.';
       return;
     }
-    children.dataset.loading='1';
-    node.folderLoadPromise=folderTreeData(node.dataset.folderPath);
-    try {
-      const data=await node.folderLoadPromise;
-      if (!children.isConnected) return;
-      children.replaceChildren();
-      for (const name of data.folders) {
-        const child=data.path ? `${data.path}/${name}` : name;
-        children.append(createFolderTreeNode(name,child));
-      }
-      children.dataset.loaded='1';
-      // Empty folders still rotate their chevron; no fake empty row is added.
-      children.hidden=!children.children.length || toggle.getAttribute('aria-expanded')!=='true';
-    } catch (error) {
-      if (children.isConnected) {
-        children.replaceChildren();
-        const warning=document.createElement('span');warning.className='yrm-create-tree-empty';
-        warning.textContent=error.message || 'Cannot read folder.';
-        children.append(warning);children.hidden=false;
-        toggle.setAttribute('aria-expanded','false');
-      }
-    } finally {delete children.dataset.loading;delete node.folderLoadPromise;}
-  }
-  function resetFolderTree() {
-    const tree=document.querySelector('#new-folder-tree');
-    const volume=document.querySelector('#yrm-folder-volume');
-    if (!tree || !(volume instanceof HTMLSelectElement)) return;
-    tree.replaceChildren();
-    for (const opt of volume.options) tree.append(createFolderTreeNode(opt.textContent.trim(),opt.value));
-    tree.dataset.ready='1';
-  }
-  async function revealFolderTree(path, request) {
-    const tree=document.querySelector('#new-folder-tree');if (!tree) return;
-    const normalized=folderPathKey(path);
-    const roots=Array.from(tree.children).filter(node=>{
-      const key=node.dataset.folderPath;
-      return key==='' || normalized===key || normalized.startsWith(key+'/');
-    }).sort((a,b)=>b.dataset.folderPath.length-a.dataset.folderPath.length);
-    let node=roots[0];if (!node) return;
-    const base=node.dataset.folderPath;
-    const rest=normalized.slice(base.length).replace(/^\//,'').split('/').filter(Boolean);
-    for (const name of rest) {
-      await expandFolderTreeNode(node,true);
-      if (request!==folderLocationRequest || !tree.isConnected) return;
-      const nextPath=node.dataset.folderPath ? node.dataset.folderPath+'/'+name : name;
-      const children=node.querySelector(':scope > .yrm-create-tree-children');
-      const next=Array.from(children?.children||[]).find(item=>item.dataset.folderPath===nextPath);
-      if (!next) break;
-      node=next;
+    const parent=dialog.querySelector('#new-folder-parent');
+    if (parent) parent.value=data.path;
+    const selected=dialog.querySelector('#new-folder-parent-text');
+    if (selected) selected.textContent=data.absolute;
+    const volume=dialog.querySelector('#yrm-folder-volume');
+    let volumeRoot=false;
+    if (volume instanceof HTMLSelectElement) {
+      const choices=Array.from(volume.options).filter(o=>o.value &&
+        (data.path===o.value || data.path.startsWith(o.value+'/')));
+      choices.sort((a,b)=>b.value.length-a.value.length);
+      volume.value=choices[0]?.value || '';
+      volumeRoot=choices.some(o=>o.value===data.path);
     }
-    await expandFolderTreeNode(node,true);
-    if (request!==folderLocationRequest || !tree.isConnected) return;
-    for (const item of tree.querySelectorAll('[data-folder-tree-select]'))
-      item.setAttribute('aria-current',String(item.parentElement?.parentElement?.dataset.folderPath===normalized));
+    const canCreate=Boolean(data.canManage || !data.path || (data.canEnable && volumeRoot));
+    if (submit) submit.disabled=!canCreate;
+    if (rights) rights.textContent=canCreate?'':'This location is read-only.';
+    const form=dialog.querySelector('.explorer-create-form');
+    if (form) {
+      if (data.canEnable && volumeRoot && !data.canManage)
+        form.dataset.requiresAdmin='Enable volume access and create folder';
+      else delete form.dataset.requiresAdmin;
+    }
   }
-  async function listFolders(path) {
-    const dialog=document.querySelector('#new-folder-dialog');
-    const tree=document.querySelector('#new-folder-tree');
-    if (!dialog || !tree) return;
-    if (tree.dataset.ready!=='1') resetFolderTree();
-    const request=++folderLocationRequest;
-    const submit=dialog.querySelector('button[type="submit"]');
+  function resetFolderTree() { newFolderTree=null; document.querySelector('#new-folder-tree')?.replaceChildren(); }
+  function listFolders(path) {
+    const host=document.querySelector('#new-folder-tree');
+    if (!host) return Promise.resolve(null);
+    if (!newFolderTree || newFolderTree.host!==host)
+      newFolderTree=window.yrmFolderTree.create(host,{roots:placeRoots(),onSelect:updateNewFolderDialog});
+    const submit=document.querySelector('#new-folder-dialog button[type="submit"]');
     if (submit) submit.disabled=true;
-    try {
-      const data=await folderTreeData(path);
-      if (request!==folderLocationRequest || !tree.isConnected) return;
-      const parent=dialog.querySelector('#new-folder-parent');
-      if (parent) parent.value=data.path;
-      const selected=dialog.querySelector('#new-folder-parent-text');
-      if (selected) selected.textContent=data.absolute;
-      const volume=dialog.querySelector('#yrm-folder-volume');
-      let volumeRoot=false;
-      if (volume instanceof HTMLSelectElement) {
-        const choices=Array.from(volume.options).filter(o=>o.value &&
-          (data.path===o.value || data.path.startsWith(o.value+'/')));
-        choices.sort((a,b)=>b.value.length-a.value.length);
-        volume.value=choices[0]?.value || '';
-        volumeRoot=choices.some(o=>o.value===data.path);
-      }
-      const canCreate=Boolean(data.canManage || !data.path || (data.canEnable && volumeRoot));
-      if (submit) submit.disabled=!canCreate;
-      const rights=dialog.querySelector('#new-folder-rights');
-      if (rights) rights.textContent=canCreate?'':'This location is read-only.';
-      const form=dialog.querySelector('.explorer-create-form');
-      if (form) {
-        if (data.canEnable && volumeRoot && !data.canManage)
-          form.dataset.requiresAdmin='Enable volume access and create folder';
-        else delete form.dataset.requiresAdmin;
-      }
-      await revealFolderTree(data.path,request);
-    } catch (error) {
-      if (request!==folderLocationRequest || !tree.isConnected) return;
-      const rights=dialog.querySelector('#new-folder-rights');
-      if (rights) rights.textContent=error.message || 'Cannot read this folder.';
+    return newFolderTree.select(path);
+  }
+
+  // ---- Copy / Move destination: the same tree, plus New Folder
+  function pickDestination(data, error) {
+    const form=$("file-action-form");
+    const submit=form?.querySelector('button[type="submit"]');
+    const create=$("yrm-b12-action-new-folder");
+    const rights=$("yrm-b12-action-rights");
+    if (error || !data) {
+      if (rights) rights.textContent=error?.message || "Cannot browse folder.";
+      if (submit) submit.disabled=true;
+      if (create) create.disabled=true;
+      return;
     }
+    const field=$("file-action-value");
+    if (field) field.value=data.path;
+    if (rights) rights.textContent=data.canManage ? `Destination: ${data.absolute}` : `Read-only: ${data.absolute}`;
+    if (submit) submit.disabled=!data.canManage;
+    if (create) create.disabled=!data.canManage;
   }
-  async function listActionFolders(path) {
-    const host=$("yrm-b12-action-tree"), field=$("file-action-value");
-    if (!host || !field) return;
-    host.replaceChildren();
-    const rel=(path||"").replace(/^\/+|\/+$/g,"");
-    try {
-      const response=await fetch(`/Files?handler=Tree&path=${encodeURIComponent(rel)}`,{
-        credentials:"same-origin",cache:"no-store"});
-      const data=await response.json();
-      if (!response.ok)throw new Error(data.error||"Cannot browse folder.");
-      field.value=data.path;
-      const rights=$("yrm-b12-action-rights");
-      if (rights)rights.textContent=data.canManage?'':`Read-only: ${data.absolute}`;
-      const submit=$("file-action-form")?.querySelector('button[type="submit"]');
-      if (submit)submit.disabled=!data.canManage;
-      const add=(label,nextPath)=>{
-        const button=document.createElement("button");button.type="button";
-        button.className="explorer-tree-item";button.textContent=label;
-        button.addEventListener("click",()=>void listActionFolders(nextPath));host.append(button);
-      };
-      if (data.path)add("↰  Parent folder",data.path.split("/").slice(0,-1).join("/"));
-      for (const name of data.folders||[])add(`📁  ${name}`,data.path?`${data.path}/${name}`:name);
-      if (!data.folders?.length)host.append(document.createTextNode("No subfolders."));
-    } catch(error){host.textContent=error.message;}
+  function listActionFolders(path) {
+    const host=$("yrm-b12-action-tree");
+    if (!host) return Promise.resolve(null);
+    if (!actionTree || actionTree.host!==host)
+      actionTree=window.yrmFolderTree.create(host,{roots:placeRoots(),onSelect:pickDestination,token:antiforgeryToken});
+    return actionTree.select((path||"").replace(/^\/+|\/+$/g,""));
   }
+  document.addEventListener("click", event => {
+    if (!(event.target instanceof Element) || !event.target.closest("#yrm-b12-action-new-folder")) return;
+    const rights=$("yrm-b12-action-rights");
+    void actionTree?.newFolder().then(result => {
+      if (result && !result.ok && !result.cancelled && rights) rights.textContent=result.error;
+    });
+  });
   function openDialog(id) { const node = $(id); if (node && !node.open) node.showModal(); }
   // Rename / copy / move / share dialogs are opened by files-actions.js through one event,
   // so they are not tied to per-row buttons. `names` is the whole selection for a bulk copy/move.
@@ -898,11 +808,13 @@
       : `${copy ? "Copy" : "Move"} ${name} to...`;
     const chooser = $("yrm-b12-action-picker");
     if (chooser) chooser.hidden = rename;
+    const makeFolder = $("yrm-b12-action-new-folder");
+    if (makeFolder) makeFolder.hidden = rename;
     input.maxLength = rename ? 255 : 1024;
     const submit = form.querySelector('button[type="submit"]');
     if (submit) submit.disabled = !rename;
     $("file-action-label").textContent = "New name";
-    if (submit) submit.textContent = rename ? "Rename" : copy ? "Copy" : "Move";
+    if (submit) submit.textContent = rename ? "Rename" : copy ? "Copy here" : "Move here";
     openDialog("file-action-dialog");
     if (!rename) void listActionFolders(path === "@folders" ? (form.dataset.defaultActionFolder || "") : path);
   });
@@ -1143,6 +1055,8 @@
     const previous = canonicalPath((activeUrl || '').split('?')[0]);
     const incoming = canonicalPath((targetUrl || '').split('?')[0]);
     if (previous !== incoming || !['/Files','/Settings'].includes(incoming)) return false;
+    // The same Files view is about to be redrawn: let the tree set aside what is open under it.
+    if (incoming === '/Files') window.dispatchEvent(new Event('yrm-panel:files-view-updating'));
     const rootSelector = incoming === '/Files' ? '.fm-explorer' : '.server-settings-layout';
     const navSelector = incoming === '/Files' ? '.fm-locations' : '.server-settings-nav';
     const contentSelector = incoming === '/Files' ? '.fm-content' : '.server-settings-content';
@@ -1219,6 +1133,10 @@
       if (token !== navigationId) return;
       if (!remotePage || !updateShellFromDocument(doc)) throw new Error("Unexpected page response");
       const title = doc.body.dataset.initialTitle || "Application";
+      // Leaving one Files view for another: the tree sets aside what is open before the old content is
+      // stored away, so a reload of the same folder can put it straight back.
+      if (activeUrl && canonicalPath(url.split("?")[0]) === "/Files" && canonicalPath(activeUrl.split("?")[0]) === "/Files")
+        window.dispatchEvent(new Event('yrm-panel:files-view-updating'));
       if (activeUrl && activeUrl !== url) rememberActive();
       // File browsing changes query strings frequently; maintain one Files taskbar tab.
       if (["/Files","/Settings"].includes(canonicalPath(url.split("?")[0]))) {

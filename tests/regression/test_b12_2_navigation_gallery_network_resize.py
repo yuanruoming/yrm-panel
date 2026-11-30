@@ -159,8 +159,10 @@ class RoundTwoContracts(unittest.TestCase):
         self.assertNotIn('Parent location', view)
         self.assertNotIn('var fixedLocation =', model)
         self.assertIn('parent.value=data.path', shell)
-        self.assertIn('createFolderTreeNode(', shell)
-        self.assertIn('revealFolderTree(', shell)
+        # One folder tree component serves the New Folder dialog and the Copy/Move picker.
+        self.assertIn('window.yrmFolderTree.create(', shell)
+        self.assertIn('function createNode(label, path)', content('YrmPanel/wwwroot/js/folder-tree.js'))
+        self.assertIn('async function reveal(path, request)', content('YrmPanel/wwwroot/js/folder-tree.js'))
         self.assertIn("listFolders('')", shell)
         # An empty folder (no sub-folders and no files) expands to nothing.
         self.assertIn('!children.entries.length', tree)
@@ -206,12 +208,13 @@ class RoundTwoContracts(unittest.TestCase):
         self.assertIn('data-create-tree-root', dialog)
         self.assertIn('data-initial-folder="@Model.DefaultCreateParent"', dialog)
         self.assertIn('name="parent" id="new-folder-parent"', dialog)
-        self.assertIn('yrm-create-tree-children',shell)
-        self.assertIn('folderTreeData(',shell)
-        self.assertIn('revealFolderTree(',shell)
+        tree = content('YrmPanel/wwwroot/js/folder-tree.js')
+        self.assertIn('yrm-create-tree-children',tree)
+        self.assertIn('async function listing(path)',tree)
+        self.assertIn('async function reveal(path, request)',tree)
         self.assertIn("listFolders('')",shell)
         self.assertIn('grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)',css)
-        self.assertIn('children.hidden=!children.children.length',shell)
+        self.assertIn('children.hidden = !children.children.length',tree)
 
     def test_folder_rows_are_single_surfaces_and_only_double_click_navigates(self):
         view = content('YrmPanel/Pages/Files.cshtml')

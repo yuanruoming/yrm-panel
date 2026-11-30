@@ -32,7 +32,7 @@ class DesktopNavigationContracts(unittest.TestCase):
     def test_copy_move_picker_hides_raw_path(self):
         js=read('YrmPanel/wwwroot/js/panel.js')
         self.assertIn('input.type = rename ? "text" : "hidden";',js)
-        self.assertIn('submit.textContent = rename ? "Rename" : copy ? "Copy" : "Move"',js)
+        self.assertIn('submit.textContent = rename ? "Rename" : copy ? "Copy here" : "Move here"',js)
     def test_window_geometry_and_taskbar_state(self):
         js=read('YrmPanel/wwwroot/js/panel.js')
         self.assertIn('toggleWindowMaximize',js)

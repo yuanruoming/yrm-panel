@@ -135,7 +135,11 @@
     wrapper.append(header);
     return wrapper;
   }
+  // What a folder's listing looks like, so a refresh only redraws it when something changed.
+  const signature = children => JSON.stringify(children.entries.map(entry =>
+    [entry.name, entry.isDirectory, entry.writable, entry.pinned, entry.shareName, entry.canShare, entry.canEnable]));
   function renderChildren(host, children, path, library, depth) {
+    host.dataset.sig = signature(children);
     host.replaceChildren();
     for (const entry of children.entries.filter(item => item.isDirectory)) host.append(folderNode(entry, path, library, depth));
     for (const entry of children.entries.filter(item => !item.isDirectory)) host.append(fileNode(entry, path, depth));
@@ -156,13 +160,56 @@
         await toggleNested(expand);
     }
   }
+  // While the list is being redrawn the open folders' previews are kept aside and put straight back, in
+  // the same task as the redraw, so nothing collapses and re-opens on screen. Afterwards each listing is
+  // compared with the disk and redrawn only if it changed.
+  const kept = new Map();
+  function setAside() {
+    const found = new Map();
+    for (const row of document.querySelectorAll('tr[data-fm-inline-root][aria-expanded="true"]')) {
+      const preview = row.nextElementSibling;
+      if (preview?.classList.contains('fm-tree-preview-row') && preview.dataset.loaded === '1')
+        found.set(row.dataset.fmInlineRoot, preview);
+    }
+    // The signal can come twice for one reload; the second time the list may already be stored away.
+    if (found.size) { kept.clear(); for (const [root, preview] of found) kept.set(root, preview); }
+  }
+  async function refreshHost(host, path, depth) {
+    let children;
+    try { children = await loadChildren(path); } catch (error) { return; }
+    if (!host.isConnected) return;
+    if (host.dataset.sig !== signature(children)) {
+      renderChildren(host, children, path, false, depth);
+      await restoreNested(host);
+      return;
+    }
+    for (const expand of host.querySelectorAll(':scope > .fm-tree-node > .fm-tree-node-header [data-fm-expand][aria-expanded="true"]')) {
+      const below = expand.closest('.fm-tree-node')?.querySelector(':scope > .fm-tree-descendants');
+      if (below) await refreshHost(below, expand.dataset.fmTreePath || '', depth + 1);
+    }
+  }
   async function restoreOpen() {
     const here = currentFolder();
-    if (openFor !== here) { openPaths.clear(); openFor = here; return; }
+    if (openFor !== here) { openPaths.clear(); openFor = here; kept.clear(); return; }
+    for (const row of document.querySelectorAll('tr[data-fm-inline-root]')) {
+      const root = row.dataset.fmInlineRoot;
+      const preview = kept.get(root);
+      if (!preview || !openPaths.has(root) || row.getAttribute('aria-expanded') === 'true') continue;
+      preview.querySelectorAll('.is-selected').forEach(element => element.classList.remove('is-selected'));
+      preview.hidden = false;
+      row.after(preview);
+      row.setAttribute('aria-expanded', 'true');
+      row.querySelector(':scope > .explorer-name [data-fm-expand]')?.setAttribute('aria-expanded', 'true');
+    }
+    kept.clear();
     if (!openPaths.size) return;
     cache.clear(); // the folder just changed on disk; listings from before may be stale
     for (const row of document.querySelectorAll('tr[data-fm-inline-root]')) {
-      if (openPaths.has(row.dataset.fmInlineRoot) && row.getAttribute('aria-expanded') !== 'true') await toggleInline(row);
+      const root = row.dataset.fmInlineRoot;
+      if (!openPaths.has(root)) continue;
+      if (row.getAttribute('aria-expanded') !== 'true') { await toggleInline(row); continue; }
+      const host = row.nextElementSibling?.querySelector('.fm-inline-preview');
+      if (host) await refreshHost(host, root, 1);
     }
   }
   async function toggleInline(row) {
@@ -315,6 +362,7 @@
     }
   }, true);
   window.addEventListener('yrm-panel:files-data-changed', () => cache.clear());
+  window.addEventListener('yrm-panel:files-view-updating', setAside);
   window.addEventListener('yrm-panel:files-view-updated', () => { void restoreOpen(); });
   document.addEventListener('click', event => {
     if (event.target instanceof Element && event.target.closest('.fm-history-refresh')) cache.clear();

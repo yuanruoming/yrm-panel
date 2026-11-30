@@ -586,7 +586,6 @@ body>.explorer-actions-popover button+button{margin-top:2px;}
 .yrm-b12-action-picker{border:1px solid rgba(151,183,213,.18);border-radius:10px;padding:10px;margin-top:8px;}
 .yrm-b12-action-picker[hidden]{display:none!important;}
 .yrm-b12-action-tree{max-height:180px;min-height:70px;overflow:auto;display:flex;flex-direction:column;gap:3px;}
-.yrm-b12-action-tree>.explorer-tree-item{text-align:left;width:100%;}
 #file-action-dialog{width:min(560px,calc(100vw - 28px));}
 
 .yrm-b12-props-grid{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px 15px;font-size:12px;line-height:1.5;margin:18px 0;}
@@ -610,7 +609,12 @@ body.is-desktop .workspace-stage{display:none!important;}
 #file-action-dialog #yrm-b12-action-picker[hidden],#file-action-dialog #yrm-b121-action-input-row[hidden]{display:none!important;}
 #file-action-dialog .yrm-b12-action-tree{flex:1;min-height:130px;max-height:none;overflow-y:auto;padding:8px;border:1px solid #3d526c;border-radius:9px;}
 #file-action-dialog .panel-modal-actions{flex:none;margin-top:auto;padding:16px 0;border-top:1px solid rgba(160,189,216,.16);}
-#file-action-dialog #yrm-b12-action-rights{margin:7px 0 0;min-height:0;}
+#file-action-dialog #yrm-b12-action-rights { margin:7px 0 0;min-height:0; }
+/* The name field that New Folder opens under the chosen folder, and the button that opens it. */
+.yrm-create-tree-new { display:flex;align-items:center;gap:8px;min-height:34px;padding:0 7px 0 24px; }
+.yrm-create-tree-new .ui-icon { width:16px;height:16px;flex:0 0 16px;color:#6db9ec;fill:rgba(93,159,212,.23); }
+#file-action-dialog .yrm-create-tree-new input { flex:1;min-width:0;width:auto;height:28px;padding:4px 8px;border-radius:5px; }
+#file-action-dialog .yrm-b12-new-folder { margin-right:auto; }
 /* Properties follows the same content gutter as other native-style dialogs. */
 #yrm-b12-file-properties[open]{box-sizing:border-box;width:min(480px,calc(100vw - 30px));padding:0;overflow:hidden;}
 #yrm-b12-file-properties .panel-modal-head{padding:18px 22px;border-bottom:1px solid rgba(160,189,216,.16);}
@@ -1175,10 +1179,10 @@ body.os-shell .yrm-flat-files .fm-locations{display:flex!important;flex-directio
 .yrm-create-tree-toggle .ui-icon{width:13px;height:13px;transition:transform .14s ease;}
 .yrm-create-tree-toggle[aria-expanded=true] .ui-icon{transform:rotate(90deg);}
 .yrm-create-tree-select{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:32px;padding:4px 7px;text-align:left;border:0;border-radius:5px;background:transparent;color:#d7e4ef;cursor:pointer;font:inherit;font-size:13px;}
-.yrm-create-tree-select .ui-icon{width:16px;height:16px;flex:0 0 16px;color:#e4b653;}
+.yrm-create-tree-select .ui-icon { width:16px;height:16px;flex:0 0 16px;color:#6db9ec;fill:rgba(93,159,212,.23); }
 .yrm-create-tree-select>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .yrm-create-tree-select[aria-current=true]{background:#314155;color:#fff;}
-.yrm-create-tree-children{margin-left:16px;padding-left:8px;border-left:1px solid #3a4858;}
+.yrm-create-tree-children { margin-left:22px; }
 .yrm-create-tree-children[hidden]{display:none!important;}
 .yrm-create-tree-empty{display:block;padding:8px 12px;color:#a9b6c6;font-size:12px;}
 .yrm-create-folder-fields{display:flex;flex-direction:column;gap:10px;min-width:0;}

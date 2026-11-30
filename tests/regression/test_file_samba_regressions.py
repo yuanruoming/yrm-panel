@@ -97,7 +97,7 @@ class ProductChecks(TestCase):
         stability=source('YrmPanel/wwwroot/js/v1-stability.js')
         css=source('YrmPanel/wwwroot/css/v1-stability.css')
         ui=source('YrmPanel/Pages/Files.cshtml')
-        self.assertIn('async function listFolders(',panel)
+        self.assertIn('function listFolders(path)',panel)
         self.assertNotIn('drawFolderTree',stability)
         self.assertIn('#new-folder-dialog.explorer-dialog',css)
         self.assertIn('id="new-folder-parent-text"',ui)

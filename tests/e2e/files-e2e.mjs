@@ -433,6 +433,54 @@ await check('Renaming an entry inside an expanded folder acts in that folder, re
   await rename('b-renamed.txt', 'b.txt');
 });
 
+await check('Copy To offers a folder tree; a click selects without leaving, New Folder creates one in it', async () => {
+  await page.goto(BASE + '/Files?path=' + encodeURIComponent(FIXTURE_REL));
+  await page.waitForSelector('tr[data-b10-file-row]');
+  const hereBefore = await page.locator('.fm-explorer').getAttribute('data-files-current-path');
+  await rowFor('notes.txt').click({ button: 'right' });
+  await page.locator('.fm-menu [data-fm-action="copy"]').click();
+  await page.waitForSelector('#file-action-dialog[open] #yrm-b12-action-tree .yrm-create-tree-node');
+  const select = path => page.locator(`#yrm-b12-action-tree .yrm-create-tree-node[data-folder-path="${path}"] > .yrm-create-tree-row > .yrm-create-tree-select`);
+  const destination = () => page.locator('#file-action-value').evaluate(input => input.value);
+  await select(`${FIXTURE_REL}/alpha`).click();
+  await page.waitForFunction(p => document.getElementById('file-action-value').value === p, `${FIXTURE_REL}/alpha`);
+  assert((await page.locator('.fm-explorer').getAttribute('data-files-current-path')) === hereBefore, 'choosing a destination moved the Files view');
+  assert(await page.locator('#yrm-b12-action-new-folder').isEnabled(), 'New Folder is disabled in a writable folder');
+  await page.locator('#yrm-b12-action-new-folder').click();
+  await page.keyboard.type('picker-made');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(p => document.getElementById('file-action-value').value === p, `${FIXTURE_REL}/alpha/picker-made`, { timeout: 8000 });
+  assert((await page.locator('#yrm-b12-action-tree [aria-current="true"]').textContent()).trim() === 'picker-made', 'the new folder is not the selected one');
+  await page.keyboard.press('Escape'); // nothing is copied
+  // best-effort cleanup of the folder the check made
+  await page.evaluate(async path => {
+    const body = new FormData();
+    body.append('names', 'picker-made');
+    body.append('__RequestVerificationToken', document.querySelector('input[name="__RequestVerificationToken"]')?.value || '');
+    await fetch('/Files?handler=BulkDelete&path=' + encodeURIComponent(path), { method: 'POST', body, credentials: 'same-origin' });
+  }, `${FIXTURE_REL}/alpha`).catch(() => {});
+});
+await check('A refresh keeps an expanded folder on screen without collapsing it first', async () => {
+  await page.goto(BASE + '/Files?path=' + encodeURIComponent(FIXTURE_REL));
+  await page.waitForSelector('tr[data-b10-file-row]');
+  await expand('beta');
+  // record every frame in which the folder is not expanded while a refresh runs
+  await page.evaluate(() => {
+    window.__collapsedFrames = 0;
+    const watch = () => {
+      const row = document.querySelector('tr[data-b10-filename="beta"]');
+      if (!row || row.getAttribute('aria-expanded') !== 'true' || !document.querySelector('.fm-tree-node-header')) window.__collapsedFrames++;
+      window.__watching = requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await page.locator('.fm-history-refresh').click();
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const frames = await page.evaluate(() => { cancelAnimationFrame(window.__watching); return window.__collapsedFrames; });
+  assert(frames === 0, `the expanded folder was painted collapsed in ${frames} frame(s)`);
+  await page.waitForSelector('tr[data-b10-filename="beta"][aria-expanded="true"] + tr.fm-tree-preview-row .fm-tree-node-header[data-fm-name="b.txt"]');
+});
+
 // ---------- HTTP behaviour with the logged-in session -------------------
 await page.goto(BASE + '/Files?path=' + encodeURIComponent(FIXTURE_REL));
 await page.waitForSelector('.fm-explorer');
